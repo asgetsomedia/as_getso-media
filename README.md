@@ -1,20 +1,20 @@
 # AS GETSO MEDIA
 
-A responsive Hausa/English news website starter using navy blue, gold and white.
+Responsive Hausa/English news website, retaining the existing navy, gold and white public design. `index.html` remains the public site; `admin.html` is a separate Supabase-powered newsroom.
 
-## Files
-- `index.html` — page structure and starter content
-- `style.css` — layout, colors and mobile styling
-- `script.js` — language toggle, mobile menu and date/year
+## Supabase setup
+1. Create a Supabase project. Enable Email Auth, disable public sign-ups, and configure production/local origins under Auth URL Configuration.
+2. In Authentication → Users, create the only admin account `harunasulaiman612@gmail.com` and set a strong unique password. Confirm the email. `MR.GETSO` is the dashboard login label; Supabase Auth validates the email/password. No password is stored here.
+3. Run `supabase/schema.sql` in SQL Editor. Then run its commented bootstrap INSERT separately, replacing `AUTH-USER-UUID` with the exact Auth user's UUID. This out-of-band insert is the admin allowlist.
+4. Copy `supabase-config.example.js` to `supabase-config.js` and set project URL and anon/publishable key. Configure hosting likewise. Do not commit project-specific credentials; never use the service-role key in the browser.
+5. Deploy the site root and visit `/admin.html`. Without configuration, existing public website content remains unchanged.
 
-## Preview locally
-Open `index.html` in a browser.
+## Security
+- Supabase Auth validates credentials; username checking is presentation only.
+- RLS is enabled for admin, category, article and Storage access. Public queries see only published stories and categories. Only the provisioned admin may read drafts or mutate content.
+- The image bucket is private and limited to 5 MB and image MIME types. Writes are scoped to the admin's user-id folder. Signed image reads are permitted only when referenced by published stories.
+- Article body is plain text in the UI, not rendered as HTML. No service-role key is used client-side.
 
-## Publish with Vercel
-1. Upload all four files to the root of your GitHub repository.
-2. Open https://vercel.com and sign in with GitHub.
-3. Choose **Add New → Project**, import `as_getso-media` (or your repository name).
-4. Keep the framework preset as **Other**. No build command is needed.
-5. Click **Deploy**.
-
-Replace the sample story cards and contact email with verified news and your real contact details before launch.
+## Local testing and review
+Serve the root over HTTP (e.g. `python -m http.server 8000`) after creating the ignored local `supabase-config.js`. Test `/` and `/admin.html`.
+Before production, verify anonymous and non-admin reads/writes are denied, admin CRUD and upload/replacement work, drafts remain private, and configure MFA, recovery, Auth rate limits, backups and production redirects. Changes are on `feature/secure-admin-dashboard`; review and test before merging into `main`.

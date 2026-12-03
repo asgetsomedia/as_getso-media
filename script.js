@@ -1,20 +1,3 @@
-const today = document.getElementById("today");
-const now = new Date();
-today.textContent = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-document.getElementById("year").textContent = now.getFullYear();
-
-const menuToggle = document.getElementById("menuToggle");
-const mainNav = document.getElementById("mainNav");
-menuToggle.addEventListener("click", () => mainNav.classList.toggle("open"));
-mainNav.querySelectorAll("a").forEach(link => link.addEventListener("click", () => mainNav.classList.remove("open")));
-
-let language = "ha";
-const languageBtn = document.getElementById("languageBtn");
-languageBtn.addEventListener("click", () => {
-  language = language === "ha" ? "en" : "ha";
-  document.documentElement.lang = language;
-  document.querySelectorAll("[data-ha][data-en]").forEach(el => {
-    el.textContent = el.dataset[language];
-  });
-  languageBtn.textContent = language === "ha" ? "EN" : "HA";
-});
+const today=document.getElementById("today"),now=new Date();if(today)today.textContent=now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});const year=document.getElementById("year");if(year)year.textContent=now.getFullYear();const menuToggle=document.getElementById("menuToggle"),mainNav=document.getElementById("mainNav");if(menuToggle&&mainNav){menuToggle.addEventListener("click",()=>mainNav.classList.toggle("open"));mainNav.querySelectorAll("a").forEach(link=>link.addEventListener("click",()=>mainNav.classList.remove("open")));}let language="ha";const languageBtn=document.getElementById("languageBtn");if(languageBtn)languageBtn.addEventListener("click",()=>{language=language==="ha"?"en":"ha";document.documentElement.lang=language;document.querySelectorAll("[data-ha][data-en]").forEach(el=>{el.textContent=el.dataset[language];});languageBtn.textContent=language==="ha"?"EN":"HA";});
+// Optional Supabase news integration: configured sites show live published stories; otherwise existing cards remain.
+(()=>{const grid=document.getElementById("newsGrid");if(!grid)return;const c=document.createElement("script");c.src="supabase-config.js";c.onload=()=>{if(!window.ASGM_SUPABASE_URL||!window.ASGM_SUPABASE_ANON_KEY)return;const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";s.onload=async()=>{try{const client=window.supabase.createClient(window.ASGM_SUPABASE_URL,window.ASGM_SUPABASE_ANON_KEY),{data,error}=await client.from("articles").select("title,excerpt,body,image_path,published_at,categories(name)").eq("status","published").order("published_at",{ascending:false});if(error)throw error;grid.replaceChildren();if(!data?.length){const p=document.createElement("p");p.className="notice";p.textContent="No published stories yet. Please check back soon.";grid.append(p);return;}const urls=await Promise.all(data.map(async a=>{if(!a.image_path)return null;const {data:d}=await client.storage.from("news-images").createSignedUrl(a.image_path,3600);return d?.signedUrl||null;}));data.forEach((a,i)=>{const card=document.createElement("article");card.className=`news-card${i===0?" featured":""}`;const image=document.createElement("div");image.className=`news-image${urls[i]?"":" image-one"}`;if(urls[i]){image.style.backgroundImage=`url("${urls[i]}")`;image.style.backgroundSize="cover";image.style.backgroundPosition="center";}else{const mark=document.createElement("span");mark.textContent="AS";image.append(mark);}const content=document.createElement("div");content.className="news-content";const cat=document.createElement("span"),title=document.createElement("h3"),excerpt=document.createElement("p");cat.className="category";cat.textContent=a.categories?.name||"NEWS";title.textContent=a.title;excerpt.textContent=a.excerpt||a.body.slice(0,180);content.append(cat,title,excerpt);card.append(image,content);grid.append(card);});}catch(e){console.error("Could not load published news:",e);}};document.head.append(s);};document.head.append(c);})();
