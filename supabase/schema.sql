@@ -1,12 +1,16 @@
--- Run in Supabase SQL Editor as project owner. Create the Auth user first and disable public sign-ups.
+-- AS GETSO MEDIA: Supabase schema and least-privilege RLS/Storage policies.
+-- Run as project owner in Supabase SQL Editor. Create the Auth user separately first.
 create extension if not exists pgcrypto;
 create table if not exists public.admin_users(user_id uuid primary key references auth.users(id) on delete cascade,email text not null unique check(lower(email)='harunasulaiman612@gmail.com'),created_at timestamptz not null default now());
 create table if not exists public.categories(id uuid primary key default gen_random_uuid(),name text not null unique check(char_length(name) between 1 and 60),slug text not null unique check(slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),created_at timestamptz not null default now());
-create table if not exists public.articles(id uuid primary key default gen_random_uuid(),title text not null check(char_length(title) between 1 and 180),slug text not null unique check(slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),excerpt text not null default '' check(char_length(excerpt)<=300),body text not null check(char_length(body) between 1 and 100000),category_id uuid not null references public.categories(id) on delete restrict,image_path text,status text not null default 'draft' check(status in ('draft','published')),published_at timestamptz,created_by uuid not null default auth.uid() references auth.users(id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),check(status<>'published' or published_at is not null));
+create table if not exists public.articles(id uuid primary key default gen_random_uuid(),title text not null check(char_length(title) between 1 and 180),slug text not null unique check(slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),excerpt text not null default '' check(char_length(excerpt)<=300),body text not null check(char_length(body) between 1 and 100000),category_id uuid not null references public.categories(id) on delete restrict,image_path text,status text not null default 'draft' check(status in('draft','published')),published_at timestamptz,created_by uuid not null default auth.uid() references auth.users(id),created_at timestamptz not null default now(),updated_at timestamptz not null default now(),check(status<>'published' or published_at is not null));
 create index if not exists articles_publication_idx on public.articles(status,published_at desc);
+-- SECURITY DEFINER avoids admin_users RLS recursion; empty search_path and qualified names prevent object shadowing.
 create or replace function public.is_admin() returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from public.admin_users a where a.user_id=(select auth.uid()) and lower(a.email)=lower(coalesce((select auth.jwt()->>'email'),''))); $$;
-create or replace function public.touch_article() returns trigger language plpgsql set search_path='' as $$ begin new.updated_at=now(); return new; end; $$;
-drop trigger if exists articles_touch on public.articles; create trigger articles_touch before update on public.articles for each row execute function public.touch_article();
+revoke all on function public.is_admin() from public,anon;
+grant execute on function public.is_admin() to authenticated;
+create or replace function public.touch_article_updated_at() returns trigger language plpgsql set search_path='' as $$ begin new.updated_at=now();return new;end; $$;
+drop trigger if exists articles_updated_at on public.articles;create trigger articles_updated_at before update on public.articles for each row execute function public.touch_article_updated_at();
 alter table public.admin_users enable row level security;alter table public.categories enable row level security;alter table public.articles enable row level security;
 revoke all on public.admin_users,public.categories,public.articles from anon,authenticated;
 grant select on public.admin_users to authenticated;grant select on public.categories to anon,authenticated;grant select,insert,update,delete on public.categories to authenticated;grant select on public.articles to anon,authenticated;grant insert,update,delete on public.articles to authenticated;
@@ -24,8 +28,8 @@ drop policy if exists newsroom_admin_read_images on storage.objects;create polic
 drop policy if exists newsroom_admin_upload_images on storage.objects;create policy newsroom_admin_upload_images on storage.objects for insert to authenticated with check(bucket_id='news-images' and public.is_admin() and (storage.foldername(name))[1]=(select auth.uid())::text and lower(storage.extension(name)) in('jpg','jpeg','png','webp','gif'));
 drop policy if exists newsroom_admin_update_images on storage.objects;create policy newsroom_admin_update_images on storage.objects for update to authenticated using(bucket_id='news-images' and public.is_admin() and (storage.foldername(name))[1]=(select auth.uid())::text) with check(bucket_id='news-images' and public.is_admin() and (storage.foldername(name))[1]=(select auth.uid())::text);
 drop policy if exists newsroom_admin_delete_images on storage.objects;create policy newsroom_admin_delete_images on storage.objects for delete to authenticated using(bucket_id='news-images' and public.is_admin() and (storage.foldername(name))[1]=(select auth.uid())::text);
--- Allows an anonymous signed URL only when image_path belongs to published article; bucket remains private.
+-- Bucket remains private. Anon signed reads are allowed only for a currently published story image.
 drop policy if exists published_article_images_read on storage.objects;create policy published_article_images_read on storage.objects for select to anon,authenticated using(bucket_id='news-images' and exists(select 1 from public.articles a where a.status='published' and a.image_path=storage.objects.name));
--- Provision sole administrator separately after creating the confirmed Auth user. Substitute their UUID and run:
+-- Provision sole admin manually after creating/confirming Auth user. Run separately as project owner with actual UUID:
 -- insert into public.admin_users(user_id,email) select id,'harunasulaiman612@gmail.com' from auth.users where id='AUTH-USER-UUID' and lower(email)='harunasulaiman612@gmail.com' on conflict(user_id) do nothing;
--- Never expose service_role credentials in a browser or repository.
+-- Do not enable public signups. Never place service_role in frontend/config/repository.
